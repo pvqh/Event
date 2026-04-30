@@ -1,23 +1,4 @@
-"""
-pgvector-backed embedding store for event similarity.
 
-Architecture
-────────────
-• events.embedding  vector(384)   — stored natively in PostgreSQL via pgvector
-• HNSW index on (embedding vector_cosine_ops) — sub-ms ANN search
-
-At startup
-  1. load_from_db()  – read all stored vectors into the in-memory dict (fast,
-                       no ONNX needed)
-  2. compute_and_persist() – background thread fills gaps, saves to DB
-
-On every recommendation request
-  • get_content_based_scores() uses the in-memory cache for Python-side scoring
-  • OR search_similar_in_db() uses the HNSW index for DB-side pre-filtering
-    (faster for large catalogues — offloads cosine distance to Postgres)
-
-Model: BAAI/bge-small-en-v1.5 via fastembed  (384-d, L2-normalised, ~130 MB)
-"""
 import numpy as np
 import logging
 import threading
@@ -46,11 +27,7 @@ def _get_model():
 
 
 def _build_text(event) -> str:
-    """
-    Short document for encoding: title + category + first 80 chars of
-    description + location.  Keeping texts short is important on CPU —
-    ONNX attention cost grows quadratically with sequence length.
-    """
+  
     desc = (event.description or "")[:80]
     parts = [
         event.title or "",
@@ -71,11 +48,7 @@ def _to_ndarray(v) -> np.ndarray:
 # ── startup helpers ───────────────────────────────────────────────────────────
 
 def load_from_db(db_session) -> int:
-    """
-    Populate the in-memory cache from vectors already stored in Postgres.
-    CPU-only — deserialises pgvector floats; typically finishes in < 1 s
-    for 5 000 events.
-    """
+ 
     from python_backend.models import Event
     rows = (
         db_session.query(Event.id, Event.embedding)
@@ -94,11 +67,7 @@ def load_from_db(db_session) -> int:
 
 
 def compute_and_persist(db_session) -> None:
-    """
-    Compute embeddings for all events that still have embedding IS NULL,
-    write each batch to the DB (vector type), and update the in-memory cache.
-    Designed to run inside a daemon thread — progress logged to stdout.
-    """
+   
     from python_backend.models import Event
     from python_backend.database import SessionLocal
 
@@ -158,16 +127,7 @@ def search_similar_in_db(
     limit: int = 150,
     exclude_ids: Optional[List[int]] = None,
 ) -> List[int]:
-    """
-    Use the HNSW index to find the top-`limit` events closest (cosine
-    distance) to `profile_vec`.  Returns a list of event IDs, nearest first.
 
-    This is the core pgvector upgrade: instead of scoring every event in
-    Python, we let Postgres do the heavy lifting with an indexed ANN query.
-
-    Requires events.embedding to be populated (NULL rows are skipped by the
-    index automatically).
-    """
     from python_backend.database import engine
     from sqlalchemy import text
 

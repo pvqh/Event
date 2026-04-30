@@ -1,14 +1,4 @@
-"""
-JWT authentication utilities for FastAPI.
 
-HOW IT WORKS:
-  1. On login/register, sign_token() creates a JWT with the user's id in the "sub" claim.
-  2. The frontend stores the token in localStorage and sends it as:
-       Authorization: Bearer <token>
-  3. get_optional_user() reads that header, decodes the token, and returns the user_id.
-     It returns None for missing/invalid tokens (used on public routes).
-  4. require_user() wraps get_optional_user() and raises 401 if no valid token.
-"""
 
 import os
 from datetime import datetime, timedelta, timezone

@@ -1,7 +1,7 @@
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
-import { Calendar, User, LogOut, Plus, Search } from "lucide-react";
+import { Calendar, User, LogOut, Plus, Search, FlaskConical } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,9 +23,9 @@ export function Navbar() {
         <div className="flex items-center gap-8">
           <Link href="/" className="flex items-center gap-2 group">
             <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center transform group-hover:rotate-12 transition-transform">
-              <span className="text-primary-foreground font-bold text-lg">E</span>
+              <span className="text-primary-foreground font-bold text-lg">S</span>
             </div>
-            <span className="font-display font-bold text-xl tracking-tight">Events</span>
+            <span className="font-display font-bold text-xl tracking-tight">Sick Events</span>
           </Link>
 
           <div className="hidden md:flex items-center gap-6">
@@ -37,6 +37,10 @@ export function Navbar() {
                 Calendar
               </Link>
             )}
+            <Link href="/evaluation" className={`text-sm font-medium transition-colors hover:text-primary flex items-center gap-1.5 ${isActive("/evaluation") ? "text-primary" : "text-muted-foreground"}`} data-testid="link-nav-evaluation">
+              <FlaskConical className="w-3.5 h-3.5" />
+              Evaluation
+            </Link>
           </div>
         </div>
 

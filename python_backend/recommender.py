@@ -1,18 +1,4 @@
-"""
-Hybrid recommendation engine — three scoring layers:
 
-1. Content-based filtering   — Sentence embedding cosine similarity
-                               (BAAI/bge-small-en-v1.5 via fastembed, stored in pgvector)
-                               User profile = mean of booked + interacted event vectors.
-                               Candidate pool selected via HNSW ANN search on the full
-                               catalogue (up to 300 events).
-
-2. Collaborative filtering   — TruncatedSVD (sklearn) on a scipy.sparse CSR matrix of
-                               implicit feedback signals:
-                               booking=1.0, click=0.5, view=0.3, search=0.2
-
-3. Context scoring           — location proximity + calendar availability penalty
-"""
 import numpy as np
 from sklearn.metrics.pairwise import cosine_similarity
 from datetime import datetime
@@ -54,17 +40,7 @@ def get_content_based_scores(
     embedding_cache: Dict[int, np.ndarray],
     all_events_by_id: Optional[Dict[int, object]] = None,
 ) -> Dict[int, float]:
-    """
-    Cosine similarity between each candidate event's embedding and a user
-    profile vector built by averaging embeddings of events the user has
-    booked or interacted with.
-
-    Uses the in-memory cache filled by the background embedding thread.
-    Events not yet computed receive a neutral 0.5 score; quality improves
-    automatically as the background thread persists embeddings to the DB.
-
-    Returns scores in [0, 1].  Score = 0.5 when no user history exists.
-    """
+    
     from python_backend.embeddings import get_cache
 
     if not events:

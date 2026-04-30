@@ -3,6 +3,7 @@
 # without manually exporting variables.
 import os
 from dotenv import load_dotenv
+
 load_dotenv()
 
 import uvicorn
@@ -22,6 +23,7 @@ from python_backend.routes.events import router as events_router
 from python_backend.routes.bookings import router as bookings_router
 from python_backend.routes.personal_events import router as personal_events_router
 from python_backend.routes.interactions import router as interactions_router
+from python_backend.routes.evaluation import router as evaluation_router
 
 
 # ---------------------------------------------------------------------------
@@ -32,6 +34,7 @@ from python_backend.routes.interactions import router as interactions_router
 # to serve index.html for any path that doesn't resolve to a real file,
 # which enables React client-side routing on hard-refresh / deep links.
 # ---------------------------------------------------------------------------
+
 
 class SPAStaticFiles(StaticFiles):
     """StaticFiles + SPA fallback.  Secure against path traversal by design.
@@ -47,6 +50,7 @@ class SPAStaticFiles(StaticFiles):
 
     async def get_response(self, path: str, scope: Scope) -> Response:
         from starlette.responses import JSONResponse
+
         try:
             return await super().get_response(path, scope)
         except StarletteHTTPException as exc:
@@ -76,6 +80,7 @@ app.include_router(events_router)
 app.include_router(bookings_router)
 app.include_router(personal_events_router)
 app.include_router(interactions_router)
+app.include_router(evaluation_router)
 
 
 @app.get("/health", include_in_schema=False)
@@ -108,51 +113,63 @@ def startup():
     from sqlalchemy import text
     init_db()
     Base.metadata.create_all(bind=engine)
-    
 
     # Create GIN trigram index on events.title so ILIKE searches are instant.
     with engine.connect() as conn:
-        conn.execute(text(
-            "CREATE INDEX IF NOT EXISTS events_title_trgm_idx "
-            "ON events USING gin(title gin_trgm_ops)"
-        ))
+        conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS events_title_trgm_idx "
+                "ON events USING gin(title gin_trgm_ops)"
+            )
+        )
         conn.commit()
 
-    # Set up the embedding column.
+    # Enable pgvector extension and set up the embedding column.
     with engine.connect() as conn:
+        conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
 
         # Drop old BYTEA column if it exists (incompatible with vector type)
-        col_type = conn.execute(text("""
+        col_type = conn.execute(
+            text("""
             SELECT data_type FROM information_schema.columns
             WHERE table_name='events' AND column_name='embedding'
-        """)).scalar()
+        """)
+        ).scalar()
 
         if col_type == "bytea":
-            print("[pgvector] Migrating embedding column: BYTEA → vector(384)", flush=True)
+            print(
+                "[pgvector] Migrating embedding column: BYTEA → vector(384)", flush=True
+            )
             conn.execute(text("ALTER TABLE events DROP COLUMN embedding"))
 
-        conn.execute(text(
-            "ALTER TABLE events ADD COLUMN IF NOT EXISTS embedding vector(384)"
-        ))
+        conn.execute(
+            text("ALTER TABLE events ADD COLUMN IF NOT EXISTS embedding vector(384)")
+        )
 
         # HNSW index for sub-millisecond approximate nearest-neighbour search.
         # Uses cosine distance (matching our L2-normalised vectors).
-        conn.execute(text("""
+        conn.execute(
+            text("""
             CREATE INDEX IF NOT EXISTS events_embedding_hnsw
             ON events USING hnsw (embedding vector_cosine_ops)
             WITH (m = 16, ef_construction = 64)
-        """))
+        """)
+        )
         conn.commit()
     print("[pgvector] vector(384) column + HNSW index ready.", flush=True)
 
     # ── lat/lon columns for geographic distance scoring ───────────────────────
     with engine.connect() as conn:
-        conn.execute(text(
-            "ALTER TABLE events ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION"
-        ))
-        conn.execute(text(
-            "ALTER TABLE events ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION"
-        ))
+        conn.execute(
+            text(
+                "ALTER TABLE events ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION"
+            )
+        )
+        conn.execute(
+            text(
+                "ALTER TABLE events ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION"
+            )
+        )
         conn.commit()
     print("[geo] latitude/longitude columns ready.", flush=True)
 
@@ -162,6 +179,7 @@ def startup():
 
         # Load already-computed embeddings from DB into in-memory cache (fast).
         from python_backend.embeddings import load_from_db, compute_and_persist
+
         loaded = load_from_db(db)
 
         import threading
@@ -173,6 +191,7 @@ def startup():
                 compute_and_persist(bg_db)
             except Exception as exc:
                 import traceback
+
                 print(f"[embeddings] Background compute FAILED: {exc}", flush=True)
                 traceback.print_exc()
             finally:
@@ -182,17 +201,20 @@ def startup():
         # and store lat/lon on every matching event row.
         def _background_geocode(session_factory):
             from python_backend.geocoding import geocode_missing_events
+
             bg_db = session_factory()
             try:
                 geocode_missing_events(bg_db)
             except Exception as exc:
                 import traceback
+
                 print(f"[geo] Background geocode FAILED: {exc}", flush=True)
                 traceback.print_exc()
             finally:
                 bg_db.close()
 
         from python_backend.database import SessionLocal as _SL
+
         threading.Thread(target=_background_embed, args=(_SL,), daemon=True).start()
         threading.Thread(target=_background_geocode, args=(_SL,), daemon=True).start()
     finally:

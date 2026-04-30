@@ -12,6 +12,7 @@ import CalendarPage from "@/pages/Calendar";
 import CreateEvent from "@/pages/CreateEvent";
 import Profile from "@/pages/Profile";
 import AuthPage from "@/pages/AuthPage";
+import Evaluation from "@/pages/Evaluation";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -36,6 +37,7 @@ function Router() {
           <Route path="/calendar" component={CalendarPage} />
           <Route path="/create-event" component={CreateEvent} />
           <Route path="/profile" component={Profile} />
+          <Route path="/evaluation" component={Evaluation} />
           <Route component={NotFound} />
         </Switch>
       </main>
